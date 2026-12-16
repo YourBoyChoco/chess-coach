@@ -4,49 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Post-Game Chess Coach</title>
-<meta name="description" content="Post-game chess review with Stockfish: best-move arrows, why-lines, practice mode, clock stats, opening names, chess.com import, and plain-English explanations.">
+<meta name="description" content="Post-game chess review with Stockfish: best-move arrows, tactic labels, practice mode, spoken commentary for every move, opening names, chess.com import, and plain-English explanations.">
 <meta name="theme-color" content="#2d6a4f">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
+:root{--bg:#fafaf8;--fg:#222;--card:#fff;--muted:#555;--line:#e5e5e0;--accent:#2d6a4f;--lt:#f0d9b5;--dk:#b58863;--hl:#cdd26a;--sel:#f6f669;--mv:#e4efe7;--ai:#f3f7f3;--dot:rgba(0,0,0,.25)}
+body.dark{--bg:#1b1d1c;--fg:#e8e8e6;--card:#262928;--muted:#b5b5b0;--line:#3a3d3c;--accent:#3d8f6b;--lt:#cbc5a3;--dk:#6b8259;--hl:#9aa64a;--sel:#c9c24a;--mv:#2f3d35;--ai:#2c332f;--dot:rgba(255,255,255,.4)}
 [hidden]{display:none!important}
-body{font-family:system-ui,-apple-system,sans-serif;margin:0 auto;padding:12px;max-width:620px;background:#fafaf8;color:#222;line-height:1.4}
+body{font-family:system-ui,-apple-system,sans-serif;margin:0 auto;padding:12px;max-width:620px;background:var(--bg);color:var(--fg);line-height:1.4}
+body.big{font-size:19px}
 h1{font-size:1.3rem;margin:0 0 4px}
 h3{font-size:1.05rem;margin:18px 0 6px}
+textarea,input,select{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:4px}
 textarea{width:100%;height:120px;font-family:monospace;font-size:13px;box-sizing:border-box;padding:8px}
 input{font-size:15px;padding:8px;box-sizing:border-box;margin-top:6px;max-width:100%}
 select,button{font-size:15px;padding:8px 12px;margin-top:8px}
-button{background:#2d6a4f;color:#fff;border:0;border-radius:6px;cursor:pointer}
-button:disabled{background:#999}
+button{background:var(--accent);color:#fff;border:0;border-radius:6px;cursor:pointer}
+button:disabled{background:#888}
 button.nav{background:#444;min-width:64px;font-size:18px}
 button.alt{background:#555}
-button.lb{background:#eef2ee;color:#222;margin:3px 3px 3px 0;padding:5px 8px;font-size:14px}
-.bar{height:8px;background:#ddd;border-radius:4px;overflow:hidden;margin:10px 0}
-.bar div{height:100%;background:#2d6a4f;width:0}
-.small{font-size:13px;color:#555}
+button.lb{background:var(--mv);color:var(--fg);margin:3px 3px 3px 0;padding:5px 8px;font-size:14px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0}
+.bar div{height:100%;background:var(--accent);width:0}
+.small{font-size:13px;color:var(--muted)}
 .board{position:relative;width:100%;max-width:460px;aspect-ratio:1/1;margin:10px auto;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border:2px solid #333;box-sizing:border-box}
 .sq{position:relative;display:flex;align-items:center;justify-content:center;font-size:min(10vw,44px);line-height:1;user-select:none;cursor:pointer}
-.lt{background:#f0d9b5}.dk{background:#b58863}
-.hl{background:#cdd26a!important}
-.sel{background:#f6f669!important}
-.tgt::after{content:"";position:absolute;width:28%;height:28%;border-radius:50%;background:rgba(0,0,0,.25)}
+.lt{background:var(--lt)}.dk{background:var(--dk)}
+.hl{background:var(--hl)!important}
+.sel{background:var(--sel)!important}
+.tgt::after{content:"";position:absolute;width:28%;height:28%;border-radius:50%;background:var(--dot)}
+.coord{position:absolute;font-size:11px;font-weight:bold;opacity:.75;line-height:1;pointer-events:none}
+.cr{left:3px;top:3px}.cf{right:3px;bottom:3px}
 .pw{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}
 .pb{color:#000}
 .arrows{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
-.navrow{display:flex;gap:6px;justify-content:center}
+.navrow{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 .info{min-height:3em;font-size:15px;text-align:center;margin-top:6px}
-.box{background:#fff;border:1px solid #e5e5e0;border-radius:8px;padding:10px;margin:10px 0}
-.mv{display:flex;justify-content:space-between;gap:8px;padding:7px 4px;border-bottom:1px solid #e5e5e0;font-size:15px;cursor:pointer}
-.mv.cur{background:#e4efe7}
+.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
+.mv{display:flex;justify-content:space-between;gap:8px;padding:7px 4px;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer}
+.mv.cur{background:var(--mv)}
 .tag{font-size:12px;padding:2px 6px;border-radius:4px;color:#fff;margin-left:4px}
 .inacc{background:#c9a227}.mist{background:#e07a2e}.blun{background:#c63b3b}
-.ai{white-space:pre-wrap;font-size:14px;background:#f3f7f3;border-radius:6px;padding:8px;margin-top:6px}
+.ai{white-space:pre-wrap;font-size:14px;background:var(--ai);border-radius:6px;padding:8px;margin-top:6px}
+.comment{font-size:16px;min-height:2.6em;margin-bottom:6px}
 details summary{cursor:pointer;font-size:15px}
 </style>
 </head>
 <body>
 <h1>Post-Game Chess Coach</h1>
 <p class="small">Analyze a finished game with Stockfish, which runs in your browser. For review after the game only.</p>
+<div>
+  <button id="themeBtn" class="alt">Dark mode</button>
+  <button id="textBtn" class="alt">Larger text</button>
+</div>
 
 <details class="box" id="importBox">
   <summary>Import from chess.com</summary>
@@ -55,7 +66,7 @@ details summary{cursor:pointer;font-size:15px}
   <div id="gamesList"></div>
 </details>
 
-<textarea id="pgn" placeholder='Paste a PGN here, or import from chess.com above. [Event "Live Chess"] 1. e4 e5 ...'></textarea>
+<textarea id="pgn" aria-label="Game PGN" placeholder='Paste a PGN here, or import from chess.com above. [Event "Live Chess"] 1. e4 e5 ...'></textarea>
 <div>
   <label class="small">Depth
     <select id="depth"><option value="10">10 (fast)</option><option value="12" selected>12</option><option value="14">14 (slow)</option></select>
@@ -67,17 +78,25 @@ details summary{cursor:pointer;font-size:15px}
   <button id="pracBtn" class="alt">Practice my mistakes</button>
 </div>
 <div class="bar"><div id="prog"></div></div>
-<div id="status" class="small"></div>
+<div id="status" class="small" role="status"></div>
 
 <div id="review" hidden>
-  <div id="board" class="board"></div>
+  <div id="board" class="board" role="img" aria-label="Chess board"></div>
   <div id="navrow" class="navrow">
-    <button class="nav" id="first">|◀</button>
-    <button class="nav" id="prev">◀</button>
-    <button class="nav" id="next">▶</button>
-    <button class="nav" id="last">▶|</button>
+    <button class="nav" id="first" aria-label="First move">|◀</button>
+    <button class="nav" id="prev" aria-label="Previous move">◀</button>
+    <button class="nav" id="next" aria-label="Next move">▶</button>
+    <button class="nav" id="last" aria-label="Last move">▶|</button>
+    <button class="alt" id="flipBtn">Flip board</button>
   </div>
   <div id="info" class="info"></div>
+  <div id="commentBox" class="box">
+    <div id="comment" class="comment" aria-live="polite"></div>
+    <button id="playBtn">▶ Play commentary</button>
+    <button id="stopBtn" class="alt">■ Stop</button>
+    <button id="aiCommentBtn" class="alt">Write AI commentary</button>
+    <div id="commentMsg" class="small"></div>
+  </div>
   <div id="why"></div>
   <div id="practice" class="box" hidden></div>
   <p class="small" style="text-align:center">Blue arrow = engine's best move here. Red arrow = the move you played. Arrow keys also work.</p>
@@ -91,9 +110,10 @@ details summary{cursor:pointer;font-size:15px}
 <details class="box" id="aiBox">
   <summary>AI explanation settings</summary>
   <p class="small">Your key is saved only in this browser. It is never part of the public code. Use any service with an OpenAI-compatible endpoint. The defaults are for Groq's free tier.</p>
-  <input id="aiBase" placeholder="API base URL" style="width:100%">
-  <input id="aiModel" placeholder="Model name" style="width:100%">
-  <input id="aiKey" type="password" placeholder="API key" style="width:100%">
+  <input id="aiBase" placeholder="API base URL" aria-label="API base URL" style="width:100%">
+  <input id="aiModel" placeholder="Model name" aria-label="Model name" style="width:100%">
+  <input id="aiKey" type="password" placeholder="API key" aria-label="API key" style="width:100%">
+  <input id="aiRating" type="number" min="100" max="3000" placeholder="Your rating" aria-label="Your rating" style="width:100%">
   <br><button id="aiSave" class="alt">Save</button> <span id="aiMsg" class="small"></span>
 </details>
 
@@ -103,42 +123,30 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.0.0-beta.8/dist/e
 const SF = "https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js";
 const $ = id => document.getElementById(id);
 const PIECES = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟", K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙" };
+const NAMES = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const TAG = { Inaccuracy: "inacc", Mistake: "mist", Blunder: "blun" };
+const FILES = "abcdefgh";
 const HIST_KEY = "chessCoachHistory";
 const AI_KEY = "chessCoachAI";
-const AI_DEFAULTS = { base: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" };
+const UI_KEY = "chessCoachUI";
+const AI_DEFAULTS = { base: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", rating: 500 };
 
-// A short list of common openings: move sequences in SAN, without check marks.
-const OPENINGS = [
-  [["c4"], "English Opening"],
-  [["d4", "Nf6"], "Indian Defense"],
-  [["d4", "Nf6", "c4", "g6"], "King's Indian Defense"],
-  [["d4", "Nf6", "c4", "e6"], "Indian Defense"],
-  [["d4", "d5", "c4"], "Queen's Gambit"],
-  [["d4", "d5", "c4", "e6"], "Queen's Gambit Declined"],
-  [["d4", "d5", "c4", "c6"], "Slav Defense"],
-  [["e4", "c5"], "Sicilian Defense"],
-  [["e4", "e6"], "French Defense"],
-  [["e4", "c6"], "Caro-Kann Defense"],
-  [["e4", "d5"], "Scandinavian Defense"],
-  [["e4", "Nf6"], "Alekhine's Defense"],
-  [["e4", "e5"], "Open Game"],
-  [["e4", "e5", "f4"], "King's Gambit"],
-  [["e4", "e5", "Nc3"], "Vienna Game"],
-  [["e4", "e5", "Bc4"], "Bishop's Opening"],
-  [["e4", "e5", "Nf3", "Nf6"], "Petrov's Defense"],
-  [["e4", "e5", "Nf3", "d6"], "Philidor Defense"],
-  [["e4", "e5", "Nf3", "Nc6", "d4"], "Scotch Game"],
-  [["e4", "e5", "Nf3", "Nc6", "Bc4"], "Italian Game"],
-  [["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"], "Giuoco Piano"],
-  [["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6"], "Two Knights Defense"],
-  [["e4", "e5", "Nf3", "Nc6", "Bb5"], "Ruy Lopez"]
-];
+let S = null;          // current analysis
+let P = null;          // current practice session
+let FLIP = false;      // board orientation: true = Black at the bottom
+let OPEN = new Map();  // opening name by SAN move sequence
+let playing = null;    // commentary playback state
 
-let S = null;   // current analysis
-let P = null;   // current practice session
+// The full opening list (about 3,900 openings from the lichess-org/chess-openings dataset).
+const openingsReady = fetch("data/openings.json")
+  .then(r => r.json())
+  .then(rows => { OPEN = new Map(rows); })
+  .catch(() => {});
 
 const el = (tag, txt, cls) => { const e = document.createElement(tag); e.textContent = txt; if (cls) e.className = cls; return e; };
+
+// ---------- Stockfish ----------
 
 function startEngine(onFail) {
   const blob = new Blob([`importScripts("${SF}")`], { type: "text/javascript" });
@@ -186,6 +194,8 @@ function startEngine(onFail) {
 const fmt = v => Math.abs(v) >= 10000 ? (v > 0 ? "+M" : "-M")
   : (v >= 0 ? "+" : "") + (v / 100).toFixed(2);
 
+// ---------- PGN helpers ----------
+
 function parseHeaders(raw) {
   const h = {};
   for (const m of raw.matchAll(/\[(\w+) "([^"]*)"\]/g)) h[m[1]] = m[2];
@@ -205,22 +215,24 @@ function timeSpent(clks, moves, initial) {
   });
 }
 
+// ---------- Openings ----------
+
 function detectOpening(sans) {
-  const norm = sans.map(s => s.replace(/[+#]/g, ""));
-  let best = null;
-  for (const [seq, name] of OPENINGS) {
-    if (seq.length <= norm.length && seq.every((m, k) => m === norm[k]) && (!best || seq.length > best.n))
-      best = { name, n: seq.length };
+  const toks = sans.map(s => s.replace(/[+#]/g, ""));
+  for (let k = toks.length; k >= 1; k--) {
+    const name = OPEN.get(toks.slice(0, k).join(" "));
+    if (name) return { name, n: k };
   }
-  return best;
+  return null;
 }
 
+// ---------- Board helpers ----------
+
 function material(fen) {
-  const v = { p: 1, n: 3, b: 3, r: 5, q: 9 };
   let s = 0;
   for (const c of fen.split(" ")[0]) {
     const l = c.toLowerCase();
-    if (v[l]) s += c === l ? -v[l] : v[l];
+    if (VAL[l]) s += c === l ? -VAL[l] : VAL[l];
   }
   return s; // positive = White ahead, in pawns
 }
@@ -236,35 +248,95 @@ function lineFrom(startFen, ucis) {
   return out;
 }
 
-function arrow(uci, color, id) {
-  if (!uci) return "";
-  const pt = s => ["abcdefgh".indexOf(s[0]) + 0.5, 8 - Number(s[1]) + 0.5];
-  const [x1, y1] = pt(uci.slice(0, 2)), [x2, y2] = pt(uci.slice(2, 4));
-  return `<svg class="arrows" viewBox="0 0 8 8"><defs><marker id="${id}" markerWidth="4" markerHeight="4" refX="4" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 z" fill="${color}"/></marker></defs><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="0.22" stroke-opacity="0.85" marker-end="url(#${id})"/></svg>`;
+function withTurn(fen, color) {
+  const p = fen.split(" ");
+  p[1] = color;
+  p[3] = "-";
+  return p.join(" ");
 }
 
-function sq(r, f, piece, last, opt) {
-  const name = "abcdefgh"[f] + (8 - r);
-  let cls = (f + r) % 2 === 0 ? "lt" : "dk";
+// Tactic labels for one move, from the position before it. Heuristic and approximate.
+function tacticsOf(fenBefore, mv) {
+  const out = [];
+  try {
+    const g = new Chess(fenBefore);
+    g.move({ from: mv.from, to: mv.to, promotion: mv.promotion });
+    const mover = mv.color, enemy = mover === "w" ? "b" : "w";
+    if (g.inCheck()) out.push("gives check");
+    if (mv.captured) out.push(`captures a ${NAMES[mv.captured]}`);
+    const gain = mv.captured ? VAL[mv.captured] : 0;
+    if (VAL[mv.piece] > gain && VAL[mv.piece] >= 3 && g.isAttacked(mv.to, enemy) && !g.isAttacked(mv.to, mover))
+      out.push(`leaves a ${NAMES[mv.piece]} en prise`);
+    // Fork: the moved piece could capture two valuable enemy pieces next move
+    const g2 = new Chess(withTurn(g.fen(), mover));
+    const targets = new Set();
+    for (const m of g2.moves({ square: mv.to, verbose: true })) if (m.captured) targets.add(m.to);
+    const valued = [...targets].map(s => g2.get(s)).filter(p => p && p.color === enemy && VAL[p.type] >= 3);
+    if (valued.length >= 2) out.push(`forks a ${NAMES[valued[0].type]} and a ${NAMES[valued[1].type]}`);
+    // Hanging: enemy pieces this move attacks that nothing defends
+    for (const f of FILES) for (let r = 1; r <= 8; r++) {
+      const s = f + r, p = g.get(s);
+      if (p && p.color === enemy && p.type !== "k" && g.isAttacked(s, mover) && !g.isAttacked(s, enemy)) {
+        out.push(`attacks an undefended ${NAMES[p.type]}`);
+        break;
+      }
+    }
+  } catch (e) { /* keep whatever was found */ }
+  return out.slice(0, 3);
+}
+
+const tacText = arr => arr && arr.length ? arr.join(", ") : "no obvious tactic";
+
+// ---------- Drawing ----------
+
+function parseBoard(fen) {
+  return fen.split(" ")[0].split("/").map(rowStr => {
+    const row = [];
+    for (const ch of rowStr) {
+      if (/\d/.test(ch)) for (let k = 0; k < +ch; k++) row.push(null);
+      else row.push(ch);
+    }
+    return row;
+  }); // row 0 = rank 8
+}
+
+function sq(file, rank, piece, last, opt, dr, dc) {
+  const name = FILES[file] + (rank + 1);
+  let cls = (file + rank) % 2 === 1 ? "lt" : "dk";
   if (last && (name === last.from || name === last.to)) cls += " hl";
   if (opt.sel === name) cls += " sel";
   if (opt.tgts && opt.tgts.includes(name)) cls += " tgt";
-  const glyph = piece ? `<span class="${piece === piece.toUpperCase() ? "pw" : "pb"}">${PIECES[piece]}</span>` : "";
-  return `<div class="sq ${cls}" data-sq="${name}">${glyph}</div>`;
+  const glyph = piece ? `<span class="${piece === piece.toUpperCase() ? "pw" : "pb"}" aria-hidden="true">${PIECES[piece]}</span>` : "";
+  const coords = (dc === 0 ? `<span class="coord cr">${rank + 1}</span>` : "")
+    + (dr === 7 ? `<span class="coord cf">${FILES[file]}</span>` : "");
+  const label = piece ? `${name}, ${piece === piece.toUpperCase() ? "white" : "black"} ${NAMES[piece.toLowerCase()]}` : `${name}, empty`;
+  return `<div class="sq ${cls}" data-sq="${name}" aria-label="${label}">${coords}${glyph}</div>`;
+}
+
+function arrow(uci, color, id) {
+  if (!uci) return "";
+  const pt = s => {
+    const file = FILES.indexOf(s[0]), rank = Number(s[1]) - 1;
+    return FLIP ? [7 - file + 0.5, rank + 0.5] : [file + 0.5, 7 - rank + 0.5];
+  };
+  const [x1, y1] = pt(uci.slice(0, 2)), [x2, y2] = pt(uci.slice(2, 4));
+  return `<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true"><defs><marker id="${id}" markerWidth="4" markerHeight="4" refX="4" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 z" fill="${color}"/></marker></defs><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="0.22" stroke-opacity="0.85" marker-end="url(#${id})"/></svg>`;
 }
 
 function drawBoard(fen, last, opt = {}) {
+  const grid = parseBoard(fen);
   let html = "";
-  fen.split(" ")[0].split("/").forEach((rowStr, r) => {
-    let f = 0;
-    for (const ch of rowStr) {
-      if (/\d/.test(ch)) { for (let k = 0; k < +ch; k++) html += sq(r, f++, null, last, opt); }
-      else html += sq(r, f++, ch, last, opt);
+  for (let dr = 0; dr < 8; dr++) {
+    for (let dc = 0; dc < 8; dc++) {
+      const file = FLIP ? 7 - dc : dc;
+      const rank = FLIP ? dr : 7 - dr;          // 0 = rank 1
+      html += sq(file, rank, grid[7 - rank][file], last, opt, dr, dc);
     }
-  });
+  }
   if (opt.best) html += arrow(opt.best, "#2d7dd2", "ab");
   if (opt.played) html += arrow(opt.played, "#c63b3b", "ar");
   $("board").innerHTML = html;
+  $("board").setAttribute("aria-label", `Chess board, ${FLIP ? "Black" : "White"} at the bottom`);
 }
 
 function coachOn() {
@@ -274,6 +346,7 @@ function coachOn() {
 
 function showPos(p) {
   if (!S) return;
+  stopCommentary();
   S.cur = Math.max(0, Math.min(p, S.fens.length - 1));
   const c = S.cur;
   const last = c > 0 ? S.moves[c - 1] : null;
@@ -289,6 +362,7 @@ function showPos(p) {
   } else info += "Game over.";
   info += `  Eval: ${fmt(S.evals[c])}`;
   $("info").textContent = info;
+  $("comment").textContent = c > 0 ? S.comments[c - 1] : "";
 
   $("why").innerHTML = "";
   if (on && rr && rr.bestSan && rr.bestSan !== rr.m.san) {
@@ -321,22 +395,30 @@ function lineMatText(startFen, steps, sign) {
   return m === 0 ? "even" : `${m > 0 ? "+" : ""}${m} pawns for the mover`;
 }
 
-// Builds the context the AI explanation needs for a move the user didn't play.
+// Everything the AI explanation needs about a move the player didn't play.
 function mistakeContext(p) {
   const rr = S.rows[p];
   const sign = rr.m.color === "w" ? 1 : -1;
   const bestSteps = lineFrom(S.fens[p], S.pvs[p] || []);
   const yourSteps = lineFrom(S.fens[p + 1], S.pvs[p + 1] || []);
+  const priorMistakes = S.rows.filter(r => r.i < p && r.m.color === rr.m.color && (r.cls === "Mistake" || r.cls === "Blunder"))
+    .map(r => `${r.m.san} (${r.cls.toLowerCase()})`);
   return {
     fen: S.fens[p],
     mover: rr.m.color === "w" ? "White" : "Black",
+    phase: rr.n <= 10 ? "opening" : rr.n <= 25 ? "middlegame" : "endgame",
     played: rr.m.san,
-    lost: rr.loss,
+    severity: (rr.cls || "small slip").toLowerCase(),
+    pawns: (rr.loss / 100).toFixed(1),
     best: rr.bestSan,
+    bestTac: tacText(rr.tacBest),
+    playedTac: tacText(rr.tacPlayed),
     bestLine: bestSteps.map(s => s.san).slice(0, 10).join(" "),
     bestMat: lineMatText(S.fens[p], bestSteps, sign),
     playedLine: [rr.m.san, ...yourSteps.map(s => s.san)].slice(0, 10).join(" "),
-    playedMat: lineMatText(S.fens[p + 1], yourSteps, sign)
+    playedMat: lineMatText(S.fens[p + 1], yourSteps, sign),
+    priorMistakes: priorMistakes.length ? priorMistakes.join(", ") : "none",
+    rating: aiConfig().rating
   };
 }
 
@@ -347,6 +429,7 @@ function showWhy(p) {
   const yourSteps = [{ san: rr.m.san, from: rr.m.from, to: rr.m.to, fen: S.fens[p + 1] }, ...lineFrom(S.fens[p + 1], S.pvs[p + 1] || [])];
   const panel = $("why");
   panel.innerHTML = "";
+  panel.append(el("p", `Best move ${rr.bestSan}: ${tacText(rr.tacBest)}. Your move ${rr.m.san}: ${tacText(rr.tacPlayed)}.`, "small"));
   panel.append(lineBox(`Best: ${rr.bestSan}`, bestSteps, sign, S.fens[p]));
   panel.append(lineBox(`You: ${rr.m.san}`, yourSteps, sign, S.fens[p]));
   panel.append(el("p", "These are the engine's best guesses. Your opponent may choose a different reply, so treat them as the likely continuation.", "small"));
@@ -354,6 +437,75 @@ function showWhy(p) {
   const back = el("button", "Back to game", "alt");
   back.onclick = () => showPos(p);
   panel.append(back);
+}
+
+// ---------- Commentary: one line for every move, spoken with the device voice ----------
+
+// Plain commentary built from the analysis. Used when no AI commentary is available.
+function templateComment(r) {
+  const tacBest = r.tacBest && r.tacBest.length ? r.tacBest.join(", ") : "";
+  if (!r.cls) {
+    const tac = r.tacPlayed && r.tacPlayed.length ? ` It ${r.tacPlayed.join(" and ")}.` : "";
+    const better = r.bestSan && r.bestSan !== r.m.san ? ` The engine slightly prefers ${r.bestSan}.` : "";
+    return `${r.m.san} is a good move.${tac}${better}`.trim();
+  }
+  const word = { Inaccuracy: "a small inaccuracy", Mistake: "a clear mistake", Blunder: "a blunder" }[r.cls];
+  let s = `${r.m.san} is ${word}, losing about ${(r.loss / 100).toFixed(1)} pawns.`;
+  if (r.bestSan && r.bestSan !== r.m.san) s += ` ${r.bestSan} was better${tacBest ? `: it ${tacBest}` : ""}.`;
+  return s;
+}
+
+function speak(text) {
+  return new Promise(resolve => {
+    if (!("speechSynthesis" in window)) return resolve();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US";
+    u.rate = 1;
+    u.onend = resolve;
+    u.onerror = resolve;
+    speechSynthesis.speak(u);
+  });
+}
+
+function stopCommentary() {
+  if (playing) playing.stop = true;
+  playing = null;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+async function playCommentary() {
+  if (!S) return;
+  if (!("speechSynthesis" in window)) { $("commentMsg").textContent = "This browser has no voice output. Read the text instead."; }
+  stopCommentary();
+  const run = { stop: false };
+  playing = run;
+  for (let i = S.cur; i < S.moves.length && !run.stop; i++) {
+    drawBoard(S.fens[i + 1], S.moves[i]);
+    $("comment").textContent = S.comments[i];
+    $("info").textContent = `Move ${S.rows[i].n}${S.moves[i].color === "w" ? "." : "..."} ${S.moves[i].san}`;
+    await speak(S.comments[i]);
+    if (run.stop) break;
+    await new Promise(r => setTimeout(r, 400));
+  }
+  if (playing === run) { playing = null; showPos(S.cur); }
+}
+
+async function aiCommentary() {
+  if (!S) return;
+  const cfg = aiConfig();
+  if (!cfg.key) { $("commentMsg").textContent = "Add your API key in AI explanation settings first."; return; }
+  $("commentMsg").textContent = "Writing commentary for every move. This takes a little while.";
+  const lines = S.rows.map((r, i) => `${i + 1}. ${r.m.color === "w" ? "White" : "Black"} ${r.m.san} | ${r.cls || "good"} | engine best ${r.bestSan || "-"} | best tactics: ${tacText(r.tacBest)} | played tactics: ${tacText(r.tacPlayed)}`).join("\n");
+  const prompt = `Write one short spoken commentary line (at most 20 words) for each move below, in order, like a chess commentator talking to a player rated about ${cfg.rating}. Praise good moves briefly. For mistakes, say what went wrong and what was better. Do not use centipawns. Return only a JSON array of ${S.rows.length} strings.\n\n${lines}`;
+  try {
+    const text = await chat(cfg, "You are a friendly chess commentator for beginners.", prompt, 6000);
+    const arr = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1));
+    S.comments = S.rows.map((r, i) => (typeof arr[i] === "string" && arr[i].trim()) ? arr[i].trim() : templateComment(r));
+    $("commentMsg").textContent = "AI commentary ready. Tap Play to hear it.";
+    showPos(S.cur);
+  } catch (e) {
+    $("commentMsg").textContent = `AI commentary failed: ${e.message}. The simple commentary is still there.`;
+  }
 }
 
 // ---------- AI explanations (your own key, stored only in this browser) ----------
@@ -364,31 +516,35 @@ function aiConfig() {
   return { ...AI_DEFAULTS, ...saved };
 }
 
-async function askAI(ctx) {
-  const cfg = aiConfig();
-  if (!cfg.key) throw new Error("add your API key under AI explanation settings first");
+async function chat(cfg, system, user, maxTokens) {
   const base = cfg.base.replace(/\/$/, "");
-  const prompt = `Position (FEN): ${ctx.fen}
-${ctx.mover} to move. The player played ${ctx.played}, which the engine rates as losing about ${ctx.lost} centipawns compared with the best move.
-Engine's best move: ${ctx.best}. Best line: ${ctx.bestLine}. Material at the end of that line: ${ctx.bestMat}.
-Line after the played move: ${ctx.playedLine}. Material at the end of that line: ${ctx.playedMat}.
-Explain in plain English, for a beginner rated about 500, why the engine's move is better. Keep it to 3 to 5 sentences. Name any tactic involved (fork, pin, hanging piece, sacrifice and what it wins). Do not use engine jargon such as centipawns. If the line is unclear, say so.`;
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key },
     body: JSON.stringify({
       model: cfg.model,
-      messages: [
-        { role: "system", content: "You are a patient chess coach for beginners." },
-        { role: "user", content: prompt }
-      ],
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
       temperature: 0.4,
-      max_tokens: 400
+      max_tokens: maxTokens
     })
   });
   if (!res.ok) throw new Error(`the AI service returned HTTP ${res.status}`);
   const j = await res.json();
   return j.choices[0].message.content.trim();
+}
+
+async function askAI(ctx) {
+  const cfg = aiConfig();
+  if (!cfg.key) throw new Error("add your API key under AI explanation settings first");
+  const prompt = `Position (FEN): ${ctx.fen}
+${ctx.mover} to move, in the ${ctx.phase}. They played ${ctx.played}, a ${ctx.severity} that loses about ${ctx.pawns} pawns.
+Engine's better move: ${ctx.best}. Its tactics: ${ctx.bestTac}. The move they played does: ${ctx.playedTac}.
+Best line: ${ctx.bestLine}. Material at the end of that line: ${ctx.bestMat}.
+Line after the played move: ${ctx.playedLine}. Material at the end of that line: ${ctx.playedMat}.
+Their earlier mistakes this game: ${ctx.priorMistakes}.
+The player is rated about ${ctx.rating}.
+Explain in plain English why the better move is better. Keep it to 3 to 5 sentences. Name the tactic if there is one. Do not use engine jargon such as centipawns. If the line is unclear, say so.`;
+  return chat(cfg, "You are a patient chess coach.", prompt, 400);
 }
 
 function explainButton(makeCtx, target) {
@@ -411,13 +567,15 @@ function loadAIForm() {
   $("aiBase").value = cfg.base;
   $("aiModel").value = cfg.model;
   $("aiKey").value = cfg.key || "";
+  $("aiRating").value = cfg.rating;
 }
 
 $("aiSave").onclick = () => {
   const cfg = {
     base: $("aiBase").value.trim() || AI_DEFAULTS.base,
     model: $("aiModel").value.trim() || AI_DEFAULTS.model,
-    key: $("aiKey").value.trim()
+    key: $("aiKey").value.trim(),
+    rating: Math.max(100, Math.min(3000, +$("aiRating").value || AI_DEFAULTS.rating))
   };
   try { localStorage.setItem(AI_KEY, JSON.stringify(cfg)); $("aiMsg").textContent = "Saved on this device."; }
   catch (e) { $("aiMsg").textContent = "Could not save in this browser."; }
@@ -451,6 +609,7 @@ async function loadGames() {
       b.style.textAlign = "left";
       b.onclick = () => {
         $("who").value = g.white.username.toLowerCase() === user ? "w" : g.black.username.toLowerCase() === user ? "b" : "both";
+        FLIP = $("who").value === "b";
         $("pgn").value = g.pgn;
         $("go").click();
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -470,9 +629,11 @@ function startPractice() {
   const list = S.rows.filter(r => (who === "both" || r.m.color === who)
     && (r.cls === "Mistake" || r.cls === "Blunder") && S.bests[r.i]);
   if (!list.length) { $("status").textContent = "No mistakes or blunders to practise for this setting."; return; }
+  stopCommentary();
   P = { list, idx: 0, from: null, tgts: [], result: null, score: 0, answered: 0 };
   $("navrow").hidden = true;
   $("info").hidden = true;
+  $("commentBox").hidden = true;
   $("why").innerHTML = "";
   $("practice").hidden = false;
   $("review").hidden = false;
@@ -483,6 +644,7 @@ function exitPractice() {
   P = null;
   $("navrow").hidden = false;
   $("info").hidden = false;
+  $("commentBox").hidden = false;
   $("practice").hidden = true;
   showPos(S.cur);
 }
@@ -505,6 +667,7 @@ function drawPractice() {
       : r.ok ? `Correct! ${pz.bestSan} is the engine's move.`
       : `Not the engine's move. You tried ${r.san}; best was ${pz.bestSan}.`;
     box.append(el("div", txt));
+    box.append(el("div", `The better move: ${tacText(pz.tacBest)}.`, "small"));
     box.append(el("div", `Score: ${P.score} of ${P.answered}`, "small"));
     const steps = lineFrom(S.fens[pz.i], S.pvs[pz.i] || []);
     const lineBtn = el("button", "Show line", "alt");
@@ -599,7 +762,7 @@ function render() {
   const top = [...sel].sort((a, b) => b.loss - a.loss).slice(0, 3).filter(r => r.loss >= 50);
   const times = S.spent ? sel.map(r => S.spent[r.i]).filter(t => t != null) : [];
   const trouble = S.spent ? sel.filter(r => S.clks[r.i] < 30).length : 0;
-  const openTxt = S.opening ? `${S.opening.name} (book through move ${Math.ceil(S.opening.n / 2)})` : "not in my short list";
+  const openTxt = S.opening ? `${S.opening.name} (book through move ${Math.ceil(S.opening.n / 2)})` : "not in the opening list";
   const sideName = who === "both" ? "both sides" : who === "w" ? "White" : "Black";
   const avgTime = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
 
@@ -632,7 +795,7 @@ function render() {
     .catch(() => $("status").textContent = "Copy failed. Select the summary text manually.");
   sum.append(btn);
   sum.append(el("h3", "Biggest losses"));
-  if (top.length) for (const r of top) sum.append(el("p", `${label(r)}: lost ${r.loss} cp` + (r.bestSan && r.bestSan !== r.m.san ? `. Better: ${r.bestSan}` : "")));
+  if (top.length) for (const r of top) sum.append(el("p", `${label(r)}: lost ${r.loss} cp` + (r.bestSan && r.bestSan !== r.m.san ? `. Better: ${r.bestSan} (${tacText(r.tacBest)})` : "")));
   else sum.append(el("p", "No losses over 50 cp for this side."));
 
   const list = $("moves");
@@ -668,9 +831,11 @@ $("go").onclick = async () => {
   if (!moves.length) { $("status").textContent = "No moves found in that PGN."; return; }
 
   P = null;
+  stopCommentary();
   $("go").disabled = true;
   $("review").hidden = true;
   $("status").textContent = "Loading Stockfish…";
+  await openingsReady;
 
   const replay = new Chess();
   const fens = [replay.fen()];
@@ -707,15 +872,17 @@ $("go").onclick = async () => {
     let loss = white ? evals[i] - evals[i + 1] : evals[i + 1] - evals[i];
     loss = Math.max(0, Math.min(loss, 1000));
     const cls = loss >= 200 ? "Blunder" : loss >= 100 ? "Mistake" : loss >= 50 ? "Inaccuracy" : "";
-    let bestSan = null;
+    let bestSan = null, bestMove = null;
     const b = bests[i];
     if (b) {
       try {
-        const c = new Chess(fens[i]);
-        bestSan = c.move({ from: b.slice(0, 2), to: b.slice(2, 4), ...(b.length > 4 ? { promotion: b[4] } : {}) }).san;
-      } catch (e) { bestSan = null; }
+        bestMove = new Chess(fens[i]).move({ from: b.slice(0, 2), to: b.slice(2, 4), ...(b.length > 4 ? { promotion: b[4] } : {}) });
+        bestSan = bestMove.san;
+      } catch (e) { bestSan = null; bestMove = null; }
     }
-    return { i, m, n: Math.floor(i / 2) + 1, loss, cls, bestSan, evalAfter: evals[i + 1] };
+    const tacBest = bestMove ? tacticsOf(fens[i], bestMove) : [];
+    const tacPlayed = tacticsOf(fens[i], m);
+    return { i, m, n: Math.floor(i / 2) + 1, loss, cls, bestSan, evalAfter: evals[i + 1], tacBest, tacPlayed };
   });
 
   const meta = parseHeaders(raw);
@@ -723,7 +890,8 @@ $("go").onclick = async () => {
   const initial = parseInt(meta.TimeControl, 10);
   const spent = timeSpent(clks, moves, Number.isFinite(initial) ? initial : null);
 
-  S = { moves, fens, evals, bests, pvs, rows, cur: 0, meta, clks, spent, opening: detectOpening(moves.map(m => m.san)) };
+  S = { moves, fens, evals, bests, pvs, rows, cur: 0, meta, clks, spent,
+        opening: detectOpening(moves.map(m => m.san)), comments: rows.map(templateComment) };
   $("status").textContent = `Done. ${moves.length} moves analyzed at depth ${depth}.`;
   $("go").disabled = false;
   $("review").hidden = false;
@@ -737,10 +905,14 @@ $("go").onclick = async () => {
 $("fetchBtn").onclick = loadGames;
 $("user").onkeydown = e => { if (e.key === "Enter") loadGames(); };
 $("pracBtn").onclick = startPractice;
-$("first").onclick = () => showPos(0);
-$("prev").onclick = () => showPos(S.cur - 1);
-$("next").onclick = () => showPos(S.cur + 1);
-$("last").onclick = () => showPos(S.fens.length - 1);
+$("first").onclick = () => { stopCommentary(); showPos(0); };
+$("prev").onclick = () => { stopCommentary(); showPos(S.cur - 1); };
+$("next").onclick = () => { stopCommentary(); showPos(S.cur + 1); };
+$("last").onclick = () => { stopCommentary(); showPos(S.fens.length - 1); };
+$("flipBtn").onclick = () => { FLIP = !FLIP; if (S && !P) showPos(S.cur); else if (P) drawPractice(); };
+$("playBtn").onclick = playCommentary;
+$("stopBtn").onclick = () => { stopCommentary(); if (S) showPos(S.cur); };
+$("aiCommentBtn").onclick = aiCommentary;
 document.addEventListener("keydown", e => {
   if (!S || P || $("review").hidden || e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
   if (e.key === "ArrowLeft") showPos(S.cur - 1);
@@ -750,8 +922,26 @@ $("board").onclick = e => {
   const s = e.target.closest(".sq");
   if (s && P) practiceClick(s.dataset.sq);
 };
-$("who").onchange = () => { if (S) { render(); if (!P) showPos(S.cur); } };
+$("who").onchange = () => {
+  FLIP = $("who").value === "b";
+  if (S) { render(); if (!P) showPos(S.cur); }
+};
 
+// Display settings: dark mode and larger text, remembered on this device.
+function loadUI() {
+  let ui = {};
+  try { ui = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch (e) {}
+  document.body.classList.toggle("dark", !!ui.dark || (ui.dark === undefined && matchMedia("(prefers-color-scheme: dark)").matches));
+  document.body.classList.toggle("big", !!ui.big);
+}
+function saveUI() {
+  const ui = { dark: document.body.classList.contains("dark"), big: document.body.classList.contains("big") };
+  try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) {}
+}
+$("themeBtn").onclick = () => { document.body.classList.toggle("dark"); saveUI(); };
+$("textBtn").onclick = () => { document.body.classList.toggle("big"); saveUI(); };
+
+loadUI();
 loadAIForm();
 $("aiBox").addEventListener("toggle", loadAIForm);
 renderHistory();
