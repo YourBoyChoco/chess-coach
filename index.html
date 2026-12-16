@@ -33,6 +33,8 @@ button.lb{background:var(--mv);color:var(--fg);margin:3px 3px 3px 0;padding:5px 
 .lt{background:var(--lt)}.dk{background:var(--dk)}
 .hl{background:var(--hl)!important}
 .sel{background:var(--sel)!important}
+.bestsq{box-shadow:inset 0 0 0 4px #2d7dd2}
+.prefer{font-weight:bold;color:#2d7dd2;min-height:1.4em;margin-top:4px}
 .tgt::after{content:"";position:absolute;width:28%;height:28%;border-radius:50%;background:var(--dot)}
 .coord{position:absolute;font-size:11px;font-weight:bold;opacity:.75;line-height:1;pointer-events:none}
 .cr{left:3px;top:3px}.cf{right:3px;bottom:3px}
@@ -90,6 +92,7 @@ details summary{cursor:pointer;font-size:15px}
     <button class="alt" id="flipBtn">Flip board</button>
   </div>
   <div id="info" class="info"></div>
+  <div id="prefer" class="prefer" aria-live="polite"></div>
   <div id="commentBox" class="box">
     <div id="comment" class="comment" aria-live="polite"></div>
     <button id="playBtn">▶ Play commentary</button>
@@ -136,10 +139,11 @@ let S = null;          // current analysis
 let P = null;          // current practice session
 let FLIP = false;      // board orientation: true = Black at the bottom
 let OPEN = new Map();  // opening name by SAN move sequence
-let playing = null;    // commentary playback state
+let playRun = 0;        // bumping this cancels a running commentary
+let SHOW_ALL = false;   // true during commentary: show engine suggestions for both sides
 
 // The full opening list (about 3,900 openings from the lichess-org/chess-openings dataset).
-const openingsReady = fetch("data/openings.json")
+const openingsReady = fetch("openings.json")
   .then(r => r.json())
   .then(rows => { OPEN = new Map(rows); })
   .catch(() => {});
@@ -306,6 +310,7 @@ function sq(file, rank, piece, last, opt, dr, dc) {
   if (last && (name === last.from || name === last.to)) cls += " hl";
   if (opt.sel === name) cls += " sel";
   if (opt.tgts && opt.tgts.includes(name)) cls += " tgt";
+  if (opt.best && (name === opt.best.slice(0, 2) || name === opt.best.slice(2, 4))) cls += " bestsq";
   const glyph = piece ? `<span class="${piece === piece.toUpperCase() ? "pw" : "pb"}" aria-hidden="true">${PIECES[piece]}</span>` : "";
   const coords = (dc === 0 ? `<span class="coord cr">${rank + 1}</span>` : "")
     + (dr === 7 ? `<span class="coord cf">${FILES[file]}</span>` : "");
@@ -340,13 +345,13 @@ function drawBoard(fen, last, opt = {}) {
 }
 
 function coachOn() {
+  if (SHOW_ALL) return true;
   const who = $("who").value;
   return who === "both" || (S.cur < S.moves.length && S.moves[S.cur].color === who);
 }
 
 function showPos(p) {
   if (!S) return;
-  stopCommentary();
   S.cur = Math.max(0, Math.min(p, S.fens.length - 1));
   const c = S.cur;
   const last = c > 0 ? S.moves[c - 1] : null;
@@ -362,7 +367,11 @@ function showPos(p) {
   } else info += "Game over.";
   info += `  Eval: ${fmt(S.evals[c])}`;
   $("info").textContent = info;
-  $("comment").textContent = c > 0 ? S.comments[c - 1] : "";
+  $("comment").textContent = c < S.moves.length ? S.comments[c] : "Game over.";
+  const pref = c < S.moves.length && S.bests[c] && S.rows[c].bestSan && S.rows[c].bestSan !== S.moves[c].san && on
+    ? `Engine prefers ${S.rows[c].bestSan}${S.rows[c].tacBest.length ? ": " + S.rows[c].tacBest.join(", ") : ""}`
+    : "";
+  $("prefer").textContent = pref;
 
   $("why").innerHTML = "";
   if (on && rr && rr.bestSan && rr.bestSan !== rr.m.san) {
@@ -443,51 +452,71 @@ function showWhy(p) {
 
 // Plain commentary built from the analysis. Used when no AI commentary is available.
 function templateComment(r) {
-  const tacBest = r.tacBest && r.tacBest.length ? r.tacBest.join(", ") : "";
+  const pawns = (r.loss / 100).toFixed(1);
+  const best = r.bestSan && r.bestSan !== r.m.san ? r.bestSan : null;
+  const why = r.tacBest && r.tacBest.length ? `it ${r.tacBest.join(" and ")}` : "it keeps the better position";
   if (!r.cls) {
-    const tac = r.tacPlayed && r.tacPlayed.length ? ` It ${r.tacPlayed.join(" and ")}.` : "";
-    const better = r.bestSan && r.bestSan !== r.m.san ? ` The engine slightly prefers ${r.bestSan}.` : "";
-    return `${r.m.san} is a good move.${tac}${better}`.trim();
+    if (!best) return `${r.m.san} is the engine's first choice.`;
+    return `${r.m.san} is a good move. The engine would play ${best} instead, only ${(r.loss / 100).toFixed(2)} pawns better.`;
   }
   const word = { Inaccuracy: "a small inaccuracy", Mistake: "a clear mistake", Blunder: "a blunder" }[r.cls];
-  let s = `${r.m.san} is ${word}, losing about ${(r.loss / 100).toFixed(1)} pawns.`;
-  if (r.bestSan && r.bestSan !== r.m.san) s += ` ${r.bestSan} was better${tacBest ? `: it ${tacBest}` : ""}.`;
-  return s;
+  if (!best) return `${r.m.san} is ${word}.`;
+  return `${r.m.san} is ${word}, losing about ${pawns} pawns. The engine prefers ${best}: ${why}.`;
 }
 
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+// Speaks text with the device voice. Falls back to a timer when there's no voice,
+// so the commentary still steps forward.
 function speak(text) {
   return new Promise(resolve => {
-    if (!("speechSynthesis" in window)) return resolve();
+    const words = text.split(" ").length;
+    const fallback = setTimeout(resolve, 1200 + words * 450);
+    if (!("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "en-US";
     u.rate = 1;
-    u.onend = resolve;
-    u.onerror = resolve;
+    const done = () => { clearTimeout(fallback); resolve(); };
+    u.onend = done;
+    u.onerror = done;
     speechSynthesis.speak(u);
   });
 }
 
 function stopCommentary() {
-  if (playing) playing.stop = true;
-  playing = null;
+  playRun++;      // cancels any running playback loop
+  SHOW_ALL = false;
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
+// Plays the game from the current position: each step shows a position with the
+// engine's move, and speaks the comment for the move that follows it.
 async function playCommentary() {
   if (!S) return;
-  if (!("speechSynthesis" in window)) { $("commentMsg").textContent = "This browser has no voice output. Read the text instead."; }
   stopCommentary();
-  const run = { stop: false };
-  playing = run;
-  for (let i = S.cur; i < S.moves.length && !run.stop; i++) {
-    drawBoard(S.fens[i + 1], S.moves[i]);
-    $("comment").textContent = S.comments[i];
-    $("info").textContent = `Move ${S.rows[i].n}${S.moves[i].color === "w" ? "." : "..."} ${S.moves[i].san}`;
+  const id = ++playRun;
+  SHOW_ALL = true;
+  if (!("speechSynthesis" in window)) $("commentMsg").textContent = "No voice in this browser, so the text will step by itself.";
+  for (let i = S.cur; i < S.moves.length && id === playRun; i++) {
+    showPos(i);
     await speak(S.comments[i]);
-    if (run.stop) break;
-    await new Promise(r => setTimeout(r, 400));
+    if (id !== playRun) break;
+    await pause(300);
   }
-  if (playing === run) { playing = null; showPos(S.cur); }
+  if (id === playRun) {
+    SHOW_ALL = false;
+    playRun++;
+    showPos(S.moves.length);
+  }
+}
+
+// Rejects AI comments that name a move which isn't legal in that position.
+function commentIsSafe(text, i) {
+  const allowed = new Set(new Chess(S.fens[i]).moves().map(m => m.replace(/[+#]/g, "")));
+  allowed.add(S.moves[i].san.replace(/[+#]/g, ""));
+  if (S.rows[i].bestSan) allowed.add(S.rows[i].bestSan.replace(/[+#]/g, ""));
+  const tokens = text.match(/\bO-O(?:-O)?\b|\b[KQRBN][a-h]?x?[a-h][1-8](?:=[QRBN])?\b|\b[a-h]x[a-h][1-8](?:=[QRBN])?\b|\b[a-h][1-8](?:=[QRBN])?\b|\b[KQRBN][a-z][1-8]\b/g) || [];
+  return tokens.every(t => allowed.has(t.replace(/[+#]/g, "")));
 }
 
 async function aiCommentary() {
@@ -495,13 +524,24 @@ async function aiCommentary() {
   const cfg = aiConfig();
   if (!cfg.key) { $("commentMsg").textContent = "Add your API key in AI explanation settings first."; return; }
   $("commentMsg").textContent = "Writing commentary for every move. This takes a little while.";
-  const lines = S.rows.map((r, i) => `${i + 1}. ${r.m.color === "w" ? "White" : "Black"} ${r.m.san} | ${r.cls || "good"} | engine best ${r.bestSan || "-"} | best tactics: ${tacText(r.tacBest)} | played tactics: ${tacText(r.tacPlayed)}`).join("\n");
-  const prompt = `Write one short spoken commentary line (at most 20 words) for each move below, in order, like a chess commentator talking to a player rated about ${cfg.rating}. Praise good moves briefly. For mistakes, say what went wrong and what was better. Do not use centipawns. Return only a JSON array of ${S.rows.length} strings.\n\n${lines}`;
+  const lines = S.rows.map((r, i) => {
+    const side = r.m.color === "w" ? "White" : "Black";
+    const pawns = (r.loss / 100).toFixed(1);
+    const best = r.bestSan && r.bestSan !== r.m.san ? r.bestSan : "the same move";
+    return `${i + 1}. ${side} ${r.m.san} | ${r.cls || "good"} | ${pawns} pawns lost | engine prefers ${best} | engine move tactics: ${tacText(r.tacBest)} | played move tactics: ${tacText(r.tacPlayed)}`;
+  }).join("\n");
+  const prompt = `For each move below, write one short spoken sentence (at most 20 words) for a player rated about ${cfg.rating}. Say what was played. For a mistake, say which move the engine prefers and why, using the engine move's tactics. Use only the move names given in the list. Never invent a move or a square. Return only a JSON array of ${S.rows.length} strings.\n\n${lines}`;
   try {
     const text = await chat(cfg, "You are a friendly chess commentator for beginners.", prompt, 6000);
     const arr = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1));
-    S.comments = S.rows.map((r, i) => (typeof arr[i] === "string" && arr[i].trim()) ? arr[i].trim() : templateComment(r));
-    $("commentMsg").textContent = "AI commentary ready. Tap Play to hear it.";
+    let rejected = 0;
+    S.comments = S.rows.map((r, i) => {
+      const c = typeof arr[i] === "string" ? arr[i].trim() : "";
+      if (c && commentIsSafe(c, i)) return c;
+      if (c) rejected++;
+      return templateComment(r);
+    });
+    $("commentMsg").textContent = `AI commentary ready${rejected ? ` (${rejected} comments used the simple version because they named an illegal move)` : ""}. Tap Play to hear it.`;
     showPos(S.cur);
   } catch (e) {
     $("commentMsg").textContent = `AI commentary failed: ${e.message}. The simple commentary is still there.`;
