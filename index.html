@@ -97,8 +97,18 @@ details summary{cursor:pointer;font-size:15px}
     <div id="comment" class="comment" aria-live="polite"></div>
     <button id="playBtn">▶ Play commentary</button>
     <button id="stopBtn" class="alt">■ Stop</button>
+    <button id="testVoiceBtn" class="alt">Test voice</button>
     <button id="aiCommentBtn" class="alt">Write AI commentary</button>
+    <div class="small">Voice <select id="voice" aria-label="Voice"></select>
+    Speed <input id="rate" type="range" min="0.7" max="1.3" step="0.05" value="1" aria-label="Speed" style="width:90px;margin:0"></div>
     <div id="commentMsg" class="small"></div>
+  </div>
+  <div id="askBox" class="box">
+    <b>Ask the coach about this position</b>
+    <div class="small">Try "why not Qd4?" or "what is the plan here?". Moves you name are checked by the engine.</div>
+    <input id="askQ" placeholder="Your question" aria-label="Your question" style="width:100%">
+    <button id="askBtn" class="alt">Ask</button>
+    <div id="askOut" class="ai" hidden></div>
   </div>
   <div id="why"></div>
   <div id="practice" class="box" hidden></div>
@@ -133,6 +143,8 @@ const FILES = "abcdefgh";
 const HIST_KEY = "chessCoachHistory";
 const AI_KEY = "chessCoachAI";
 const UI_KEY = "chessCoachUI";
+const VOICE_KEY = "chessCoachVoice";
+let voices = [];
 const AI_DEFAULTS = { base: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", rating: 500 };
 
 let S = null;          // current analysis
@@ -260,33 +272,109 @@ function withTurn(fen, color) {
 }
 
 // Tactic labels for one move, from the position before it. Heuristic and approximate.
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const sqAt = (f, r) => FILES[f] + (r + 1);
+
+// The first n pieces met walking from `start` in direction d.
+function hitsAlong(g, start, d, n) {
+  const hits = [];
+  let f = FILES.indexOf(start[0]) + d[0], r = Number(start[1]) - 1 + d[1];
+  while (f >= 0 && f < 8 && r >= 0 && r < 8 && hits.length < n) {
+    const s = sqAt(f, r), p = g.get(s);
+    if (p) hits.push({ sq: s, piece: p });
+    f += d[0]; r += d[1];
+  }
+  return hits;
+}
+
+// Bishops slide diagonally, rooks straight, queens both ways.
+const slidesAlong = (p, d) => p.type === "q" || (d[0] && d[1] ? p.type === "b" : p.type === "r");
+
 function tacticsOf(fenBefore, mv) {
   const out = [];
   try {
+    const before = new Chess(fenBefore);
     const g = new Chess(fenBefore);
     g.move({ from: mv.from, to: mv.to, promotion: mv.promotion });
     const mover = mv.color, enemy = mover === "w" ? "b" : "w";
     if (g.inCheck()) out.push("gives check");
+    if (g.isCheckmate()) out.push("gives checkmate");
     if (mv.captured) out.push(`captures a ${NAMES[mv.captured]}`);
-    const gain = mv.captured ? VAL[mv.captured] : 0;
-    if (VAL[mv.piece] > gain && VAL[mv.piece] >= 3 && g.isAttacked(mv.to, enemy) && !g.isAttacked(mv.to, mover))
-      out.push(`leaves a ${NAMES[mv.piece]} en prise`);
+
     // Fork: the moved piece could capture two valuable enemy pieces next move
     const g2 = new Chess(withTurn(g.fen(), mover));
     const targets = new Set();
     for (const m of g2.moves({ square: mv.to, verbose: true })) if (m.captured) targets.add(m.to);
     const valued = [...targets].map(s => g2.get(s)).filter(p => p && p.color === enemy && VAL[p.type] >= 3);
     if (valued.length >= 2) out.push(`forks a ${NAMES[valued[0].type]} and a ${NAMES[valued[1].type]}`);
+
+    // Pin: the moved slider lines up on an enemy piece with a more valuable enemy piece (or the king) behind it
+    const mp = g.get(mv.to);
+    for (const d of DIRS) {
+      if (!mp || !slidesAlong(mp, d)) continue;
+      const [x] = hitsAlong(g, mv.to, d, 1);
+      if (!x || x.piece.color !== enemy || x.piece.type === "k") continue;
+      const [behind] = hitsAlong(g, x.sq, [-d[0], -d[1]], 1);
+      if (behind && behind.piece.color === enemy && (behind.piece.type === "k" || VAL[behind.piece.type] > VAL[x.piece.type])) {
+        out.push(behind.piece.type === "k" ? `pins a ${NAMES[x.piece.type]} to the king` : `pins a ${NAMES[x.piece.type]} to a ${NAMES[behind.piece.type]}`);
+        break;
+      }
+    }
+
+    // Skewer: the moved slider attacks a valuable enemy piece with a lesser enemy piece behind it
+    for (const d of DIRS) {
+      if (!mp || !slidesAlong(mp, d)) continue;
+      const [a, b] = hitsAlong(g, mv.to, d, 2);
+      if (a && b && a.piece.color === enemy && b.piece.color === enemy && b.piece.type !== "k"
+          && (a.piece.type === "k" || VAL[a.piece.type] > VAL[b.piece.type])) {
+        out.push(a.piece.type === "k" ? `skewers the king and a ${NAMES[b.piece.type]}` : `skewers a ${NAMES[a.piece.type]} in front of a ${NAMES[b.piece.type]}`);
+        break;
+      }
+    }
+
+    // Discovered attack: the piece that moved was blocking a slider's line to an enemy piece
+    let discovered = false;
+    for (const f of FILES) for (let r = 1; r <= 8 && !discovered; r++) {
+      const s = f + r, e = before.get(s);
+      if (!e || e.color !== enemy || (e.type !== "k" && VAL[e.type] < 3)) continue;
+      for (const d of DIRS) {
+        const [first] = hitsAlong(before, s, d, 1);
+        if (!first || first.sq !== mv.from) continue;
+        const [behind] = hitsAlong(before, mv.from, d, 1);
+        if (behind && behind.piece.color === mover && slidesAlong(behind.piece, d)) {
+          out.push(e.type === "k" ? "discovers check" : `discovers an attack on a ${NAMES[e.type]}`);
+          discovered = true;
+          break;
+        }
+      }
+    }
+
+    // Mate threat: the mover could checkmate next move. A rook or queen mate on the enemy's back rank is a back-rank threat.
+    if (!g.isCheckmate()) {
+      for (const m of g2.moves({ verbose: true })) {
+        const t = new Chess(g2.fen());
+        t.move(m.san);
+        if (t.isCheckmate()) {
+          const kingSq = [...FILES].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => f + r))
+            .find(s => { const p = g.get(s); return p && p.type === "k" && p.color === enemy; });
+          const backRank = enemy === "b" ? "8" : "1";
+          const backRankMate = kingSq && kingSq[1] === backRank && (m.piece === "r" || m.piece === "q");
+          out.push(backRankMate ? `back-rank mate threat (${m.san})` : `threatens checkmate with ${m.san}`);
+          break;
+        }
+      }
+    }
+
     // Hanging: enemy pieces this move attacks that nothing defends
     for (const f of FILES) for (let r = 1; r <= 8; r++) {
       const s = f + r, p = g.get(s);
       if (p && p.color === enemy && p.type !== "k" && g.isAttacked(s, mover) && !g.isAttacked(s, enemy)) {
         out.push(`attacks an undefended ${NAMES[p.type]}`);
-        break;
+        r = 9;
       }
     }
   } catch (e) { /* keep whatever was found */ }
-  return out.slice(0, 3);
+  return out.slice(0, 4);
 }
 
 const tacText = arr => arr && arr.length ? arr.join(", ") : "no obvious tactic";
@@ -466,6 +554,35 @@ function templateComment(r) {
 
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
+function bestVoiceName() {
+  const pick = re => voices.find(v => re.test(v.name));
+  const v = pick(/natural|neural|premium|enhanced/i) || pick(/google us english|google uk english/i)
+    || voices.find(x => x.lang === "en-US") || voices[0];
+  return v ? v.name : "";
+}
+
+function loadVoices() {
+  if (!("speechSynthesis" in window)) { $("voice").innerHTML = "<option>No voice in this browser</option>"; return; }
+  voices = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith("en"));
+  const sel = $("voice");
+  sel.innerHTML = "";
+  for (const v of voices) {
+    const o = document.createElement("option");
+    o.value = v.name;
+    o.textContent = `${v.name} (${v.lang})`;
+    sel.append(o);
+  }
+  const saved = localStorage.getItem(VOICE_KEY);
+  sel.value = voices.some(v => v.name === saved) ? saved : bestVoiceName();
+}
+
+$("voice").onchange = () => { try { localStorage.setItem(VOICE_KEY, $("voice").value); } catch (e) {} };
+$("testVoiceBtn").onclick = () => { stopCommentary(); speak("This is how the commentary will sound."); };
+if ("speechSynthesis" in window) {
+  speechSynthesis.onvoiceschanged = loadVoices;
+  loadVoices();
+}
+
 // Speaks text with the device voice. Falls back to a timer when there's no voice,
 // so the commentary still steps forward.
 function speak(text) {
@@ -474,8 +591,9 @@ function speak(text) {
     const fallback = setTimeout(resolve, 1200 + words * 450);
     if (!("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
-    u.rate = 1;
+    const chosen = voices.find(v => v.name === $("voice").value);
+    if (chosen) { u.voice = chosen; u.lang = chosen.lang; } else u.lang = "en-US";
+    u.rate = +$("rate").value || 1;
     const done = () => { clearTimeout(fallback); resolve(); };
     u.onend = done;
     u.onerror = done;
@@ -661,6 +779,70 @@ async function loadGames() {
   }
 }
 
+// ---------- Ask the coach about the current position ----------
+
+// Runs the engine on the position after a candidate move.
+async function evaluateMove(c, san) {
+  const after = new Chess(S.fens[c]);
+  const mv = after.move(san);
+  const eng = startEngine(() => {});
+  await eng.ready;
+  const r = await eng.score(after.fen(), +$("depth").value);
+  eng.close();
+  if (!r) return null;
+  const cpWhite = after.turn() === "w" ? r.cp : -r.cp; // White's point of view
+  const line = lineFrom(after.fen(), r.pv ? r.pv.split(" ") : []).map(s => s.san).slice(0, 8).join(" ");
+  return { cpWhite, line, san: mv.san };
+}
+
+async function askCoach() {
+  const out = $("askOut");
+  const q = $("askQ").value.trim();
+  if (!S || !q) return;
+  const cfg = aiConfig();
+  out.hidden = false;
+  if (!cfg.key) { out.textContent = "Add your API key in AI explanation settings first."; return; }
+  const c = S.cur;
+  const g = new Chess(S.fens[c]);
+  const mover = g.turn();
+  const sign = mover === "w" ? 1 : -1;
+  const legal = g.moves();
+  const plain = legal.map(m => m.replace(/[+#]/g, ""));
+  const asked = (q.match(/\bO-O(?:-O)?\b|\b[KQRBN]?[a-h]?x?[a-h][1-8](?:=[QRBN])?\b/g) || []).map(t => t.replace(/[+#]/g, ""));
+  const candidate = asked.map(t => legal[plain.indexOf(t)]).find(Boolean);
+  const r = c < S.moves.length ? S.rows[c] : null;
+  $("askBtn").disabled = true;
+  out.textContent = candidate ? `Checking ${candidate} with the engine…` : "Thinking…";
+  try {
+    let extra = "";
+    if (candidate && r && candidate.replace(/[+#]/g, "") !== (r.bestSan || "").replace(/[+#]/g, "")) {
+      const ev = await evaluateMove(c, candidate);
+      if (ev) {
+        const bestForMover = S.evals[c] * sign / 100;
+        const candForMover = ev.cpWhite * sign / 100;
+        const diff = bestForMover - candForMover;
+        extra = `The question names ${ev.san}. The engine rates it ${candForMover.toFixed(1)} pawns for the side to move, ${diff > 0.05 ? diff.toFixed(1) + " pawns worse than" : "about as good as"} the best move. Engine line after ${ev.san}: ${ev.line}.`;
+      }
+    }
+    const prompt = `Position (FEN): ${S.fens[c]}
+Side to move: ${mover === "w" ? "White" : "Black"}. Engine's best move: ${r && r.bestSan ? r.bestSan : "not available"}. Its tactics: ${r ? tacText(r.tacBest) : "none"}.
+Engine line for the best move: ${lineFrom(S.fens[c], S.pvs[c] || []).map(s => s.san).slice(0, 8).join(" ") || "none"}.
+${extra}
+Question from the player: ${q}
+Answer for a player rated about ${cfg.rating}, in under 120 words. Use only the moves in the lines above or the move named in the question. Never invent a move or a square.`;
+    const answer = await chat(cfg, "You are a patient chess coach.", prompt, 500);
+    const safe = c < S.moves.length ? commentIsSafe(answer, c) : true;
+    out.textContent = answer + (safe ? "" : "\n\n(Some move names in this answer may be wrong. Check them on the board.)");
+  } catch (e) {
+    out.textContent = "Could not get an answer: " + e.message;
+  } finally {
+    $("askBtn").disabled = false;
+  }
+}
+
+$("askBtn").onclick = askCoach;
+$("askQ").onkeydown = e => { if (e.key === "Enter") askCoach(); };
+
 // ---------- Practice mode: find the engine's move in your past mistakes ----------
 
 function startPractice() {
@@ -674,6 +856,7 @@ function startPractice() {
   $("navrow").hidden = true;
   $("info").hidden = true;
   $("commentBox").hidden = true;
+  $("askBox").hidden = true;
   $("why").innerHTML = "";
   $("practice").hidden = false;
   $("review").hidden = false;
@@ -685,6 +868,7 @@ function exitPractice() {
   $("navrow").hidden = false;
   $("info").hidden = false;
   $("commentBox").hidden = false;
+  $("askBox").hidden = false;
   $("practice").hidden = true;
   showPos(S.cur);
 }
